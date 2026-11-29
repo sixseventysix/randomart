@@ -28,3 +28,13 @@ pub struct Program {
     instructions: Vec<Instruction>,
     cache: Cache,
 }
+
+impl Program {
+    pub fn instructions(&self) -> &[Instruction] {
+        &self.instructions
+    }
+
+    pub fn cache(&self) -> &Cache {
+        &self.cache
+    }
+}

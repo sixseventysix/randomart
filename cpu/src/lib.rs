@@ -4,7 +4,7 @@ pub mod vm;
 
 use anyhow::Result;
 use randomart::{pcfg::OpGenerator, seed::derive_seeds};
-use render::{pixel_buffer::PixelBuffer, render};
+use render::{PixelBuffer, render};
 
 pub fn randomart(text: &str, depth: u32, width: u32, height: u32) -> Result<PixelBuffer> {
     let seeds = derive_seeds(text);
