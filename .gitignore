@@ -5,3 +5,4 @@
 *.json
 */data/
 .DS_Store
+.claude/memory/
