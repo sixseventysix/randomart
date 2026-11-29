@@ -10,8 +10,8 @@ cpu.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.4"
-objc2-foundation = { version = "0.3.2", features = ["NSString", "NSError", "NSObject"] }
-objc2-metal = { version = "0.3.2", features = ["objc2-core-foundation", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes"] }
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSString", "NSError", "NSObject", "NSURL"] }
+objc2-metal = { version = "0.3.2", features = ["objc2-core-foundation", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLDynamicLibrary", "MTLLibrary", "MTLResource", "MTLTypes"] }
 
 [dev-dependencies]
 divan.workspace = true

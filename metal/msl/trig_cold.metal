@@ -144,24 +144,30 @@ inline df trig_kernel_df(df z, int ia) {
     return df_add(s0, df_add(t1, df_neg(t2)));
 }
 
+inline df trig_df(float x, int offset) {
+    reduced r = (as_type<uint>(x) << 1) > 0x99000000u ? reduce_big(as_type<uint>(x)) : reduce_cw(x, C16PI);
+    return trig_kernel_df(r.z, r.k + offset);
+}
+
 inline cr_result sinf_df(float x) {
     uint ax = as_type<uint>(x) << 1;
-    if (ax > 0x99000000u || ax < 0x73000000u) {
-        if (ax < 0x66000000u) return {x, false};
-        if (ax < 0x73000000u) return {fma(MINUS_ONE_SIXTH * x, x * x, x), false};
-        if (ax >= 0xff000000u) return {(ax << 8) != 0 ? x + x : NAN, false};
-        reduced r = reduce_big(as_type<uint>(x));
-        df v = trig_kernel_df(r.z, r.k);
-        return decide(v, fabs(v.hi) * 0x1p-44f);
-    }
-    reduced r = reduce_cw(x, C16PI);
-    df v = trig_kernel_df(r.z, r.k);
+    if (ax < 0x66000000u) return {x, false};
+    if (ax < 0x73000000u) return {fma(MINUS_ONE_SIXTH * x, x * x, x), false};
+    if (ax >= 0xff000000u) return {(ax << 8) != 0 ? x + x : NAN, false};
+    df v = trig_df(x, 0);
     return decide(v, fabs(v.hi) * 0x1p-44f);
 }
 
-inline cr_result sinf_t256c(float x) {
+inline cr_result cosf_df(float x) {
     uint ax = as_type<uint>(x) << 1;
-    if (ax >= 0x8b000000u || ax < 0x73000000u) return sinf_df(x);
+    if (ax < 0x66000000u) return {1.0f, false};
+    if (ax < 0x73000000u) return {fma(-0.5f * x, x, 1.0f), false};
+    if (ax >= 0xff000000u) return {(ax << 8) != 0 ? x + x : NAN, false};
+    df v = trig_df(x, 8);
+    return decide(v, fabs(v.hi) * 0x1p-44f);
+}
+
+inline trig_parts t256_parts(float x) {
     df p1 = two_prod(x, C128PI[0]);
     float k = rint(p1.hi);
     df z = two_sum(p1.hi - k, p1.lo);
@@ -171,34 +177,20 @@ inline cr_result sinf_t256c(float x) {
     int ik = int(k);
     float zf = z.hi;
     float z2 = zf * zf;
-    df s0 = df_make(T256[ik & 255]);
-    df c0 = df_make(T256[(ik + 64) & 255]);
     df sinp = two_prod(SA[0].x, zf);
     sinp = fast_two_sum(sinp.hi, fma(SA[0].x, z.lo, fma(SA[0].y, zf, sinp.lo)) + zf * z2 * fma(z2, SA[2].x, SA[1].x));
     float cosm = z2 * fma(z2, fma(z2, SB[2].x, SB[1].x), SB[0].x);
-    df v = df_add_fast(s0, df_add_fast(df_mul(c0, sinp), df_neg(df_mul_f(s0, cosm))));
-    return decide(v, (fabs(v.hi) + fabs(s0.hi)) * 0x1p-37f);
+    return {df_make(T256[ik & 255]), df_make(T256[(ik + 64) & 255]), sinp, cosm};
 }
 
-constant float CW512[4] = {as_type<float>(0x42a2f983u), as_type<float>(0x3c490800u), as_type<float>(0x35fb5444u), as_type<float>(0x28b4611au)};
+inline cr_result sinf_t256c(float x) {
+    uint ax = as_type<uint>(x) << 1;
+    if (ax >= 0x8b000000u || ax < 0x73000000u) return sinf_df(x);
+    return sin_from_df(t256_parts(x), 0x1p-37f);
+}
 
-inline cr_result sinf_cw512(float x) {
-    float k = rint(x * CW512[0]);
-    float r1 = fma(-k, CW512[1], x);
-    float ph = k * CW512[2];
-    float pl = fma(k, CW512[2], -ph);
-    df t = two_sum(r1, -ph);
-    float tl = t.lo - (pl + k * CW512[3]);
-    float th = t.hi;
-    int ik = int(k);
-    float t2 = th * th;
-    df s0 = df_make(T512[ik & 511]);
-    df c0 = df_make(T512[(ik + 128) & 511]);
-    float sin_lo = fma(th * t2, fma(t2, 0x1.111112p-7f, -0x1.555556p-3f), tl);
-    float cosm = t2 * fma(t2, -0x1.555556p-5f, 0.5f);
-    df d = two_prod(c0.hi, th);
-    d.lo = fma(c0.hi, sin_lo, fma(c0.lo, th, d.lo)) - s0.hi * cosm;
-    df v = two_sum(s0.hi, d.hi);
-    v = fast_two_sum(v.hi, v.lo + (s0.lo + d.lo));
-    return decide(v, (fabs(v.hi) + fabs(s0.hi)) * 0x1p-39f);
+inline cr_result cosf_t256c(float x) {
+    uint ax = as_type<uint>(x) << 1;
+    if (ax >= 0x8b000000u || ax < 0x73000000u) return cosf_df(x);
+    return cos_from_df(t256_parts(x), 0x1p-37f);
 }

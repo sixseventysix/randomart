@@ -24,9 +24,9 @@ fn lower_channel(out: &mut String, channel: usize, program: &Program, x_base: us
                 let a = stack.pop().unwrap();
                 match instruction {
                     Instruction::Sqrt => format!("fmax(precise::sqrt({a}), 0.0f)"),
-                    Instruction::Sin => format!("precise::sin({a})"),
-                    Instruction::Cos => format!("precise::cos({a})"),
-                    _ => format!("precise::exp({a})"),
+                    Instruction::Sin => format!("sinf_cr({a})"),
+                    Instruction::Cos => format!("cosf_cr({a})"),
+                    _ => format!("expf_cr({a})"),
                 }
             }
             Instruction::Add | Instruction::Mult | Instruction::Div => {
@@ -67,10 +67,7 @@ pub(crate) fn lower(programs: &[Program; 3], width: u32, height: u32) -> Kernel 
     }
 
     let source = format!(
-        r#"#include <metal_stdlib>
-using namespace metal;
-#pragma clang fp contract(off)
-
+        r#"{header}{imports}
 constant uint W = {width}u;
 constant uint H = {height}u;
 constant float EPS = {eps};
@@ -86,6 +83,8 @@ kernel void art_gen(constant float* xs [[buffer(0)]],
     out[i + 2] = {b};
 }}
 "#,
+        header = crate::msl::HEADER,
+        imports = crate::msl::IMPORTS,
         eps = float(EPS),
         r = results[0],
         g = results[1],

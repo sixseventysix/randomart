@@ -81,14 +81,9 @@ fn empty_image_is_empty() {
 }
 
 #[test]
-fn mismatch_against_cpu_with_transcendentals() {
-    for (text, depth) in [("hello world", 8), ("randomart", 12), ("colour", 16)] {
-        let expected = cpu::randomart(text, depth, 128, 128).unwrap();
-        let actual = metal::randomart(text, depth, 128, 128).unwrap();
-        let deltas: Vec<u8> = expected.data.iter().zip(&actual.data).map(|(a, b)| a.abs_diff(*b)).collect();
-        let differing = deltas.iter().filter(|&&d| d != 0).count();
-        let max = deltas.iter().copied().max().unwrap_or(0);
-        println!("{text:?} depth {depth}: {differing}/{} bytes differ, max delta {max}", deltas.len());
-        assert!(differing * 10 < deltas.len(), "{text:?}: {differing} bytes differ");
+fn full_trees_match_cpu_bit_for_bit() {
+    for (text, depth) in [("hello world", 8), ("randomart", 12), ("colour", 16), ("metal", 10), ("gpu", 14)] {
+        let channels = derive_seeds(text).map(|seed| OpGenerator::new(seed, depth).collect());
+        assert_same(&channels, &format!("{text:?} depth {depth}"));
     }
 }

@@ -166,15 +166,27 @@ mod gpu {
         assert!(gpu_report("float candidate(float x) { return precise::cos(x); }", core_math_cosf_row).count > 0);
     }
 
-    fn assert_correctly_rounded(body: &str) {
-        let report = gpu_report(&format!("{}\nfloat candidate(float x) {{ {body} }}", metal::msl::sinf_library()), core_math_sinf_row);
+    fn assert_correctly_rounded(body: &str, reference: fn(&mut [f32])) {
+        let report = gpu_report(&format!("{}\nfloat candidate(float x) {{ {body} }}", metal::msl::library()), reference);
         assert_eq!((report.count, report.flagged), (0, 0));
     }
 
     #[test]
     #[ignore]
     fn metal_sinf_cr_is_correctly_rounded() {
-        assert_correctly_rounded("return sinf_cr(x);");
+        assert_correctly_rounded("return sinf_cr(x);", core_math_sinf_row);
+    }
+
+    #[test]
+    #[ignore]
+    fn metal_cosf_cr_is_correctly_rounded() {
+        assert_correctly_rounded("return cosf_cr(x);", core_math_cosf_row);
+    }
+
+    #[test]
+    #[ignore]
+    fn metal_expf_cr_is_correctly_rounded() {
+        assert_correctly_rounded("return expf_cr(x);", core_math_expf_row);
     }
 
     #[test]
@@ -184,36 +196,86 @@ mod gpu {
             "uint ax = as_type<uint>(x) << 1; \
              if (ax < 0x73000000u || ax >= 0xff000000u) return sinf_df(x).value; \
              cr_result r = sinf_fixed(x); return r.hard ? NAN : r.value;",
+            core_math_sinf_row,
         );
     }
 
     #[test]
     #[ignore]
-    fn generate_sinf_hard_table() {
-        let library = metal::msl::sinf_library();
-        let body = "cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? NAN : r.value;";
-        let report = gpu_report(&format!("{library}\nfloat candidate(float x) {{ {body} }}"), core_math_sinf_row);
+    fn metal_cosf_fixed_point_alone_is_correctly_rounded() {
+        assert_correctly_rounded(
+            "uint ax = as_type<uint>(x) << 1; \
+             if (ax < 0x73000000u || ax >= 0xff000000u) return cosf_df(x).value; \
+             cr_result r = cosf_fixed(x); return r.hard ? NAN : r.value;",
+            core_math_cosf_row,
+        );
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Symmetry {
+        Odd,
+        Even,
+        None,
+    }
+
+    fn generate_hard_table(name: &str, undecided: &str, reference: fn(&mut [f32]), exact: fn(f32) -> f32, symmetry: Symmetry) {
+        let report = gpu_report(&format!("{}\nfloat candidate(float x) {{ {undecided} }}", metal::msl::library()), reference);
         assert_eq!(report.count, 0);
-        let mut keys: Vec<u32> = report.flagged_inputs.iter().map(|&x| x & 0x7fff_ffff).collect();
+        let mask = if symmetry == Symmetry::None { !0 } else { 0x7fff_ffff };
+        let mut keys: Vec<u32> = report.flagged_inputs.iter().map(|&x| x & mask).collect();
         keys.sort_unstable();
         keys.dedup();
-        let mut rows = Vec::new();
-        for &key in &keys {
-            let (pos, neg) = (f32::from_bits(key), f32::from_bits(key | 0x8000_0000));
-            assert_eq!(math::sinf(neg).to_bits(), math::sinf(pos).to_bits() ^ 0x8000_0000);
-            rows.push(format!("uint2(0x{key:08x}u, 0x{:08x}u)", math::sinf(pos).to_bits()));
-        }
+        let rows: Vec<String> = keys
+            .iter()
+            .map(|&key| {
+                let value = exact(f32::from_bits(key)).to_bits();
+                let mirrored = exact(f32::from_bits(key | 0x8000_0000)).to_bits();
+                match symmetry {
+                    Symmetry::Odd => assert_eq!(mirrored, value ^ 0x8000_0000),
+                    Symmetry::Even => assert_eq!(mirrored, value),
+                    Symmetry::None => {}
+                }
+                format!("uint2(0x{key:08x}u, 0x{value:08x}u)")
+            })
+            .collect();
+        let (key, sign) = match symmetry {
+            Symmetry::Odd => ("as_type<uint>(x) & 0x7fffffffu", " ^ (as_type<uint>(x) & 0x80000000u)"),
+            Symmetry::Even => ("as_type<uint>(x) & 0x7fffffffu", ""),
+            Symmetry::None => ("as_type<uint>(x)", ""),
+        };
+        let upper = name.to_uppercase();
         let table = rows.chunks(4).map(|row| row.join(", ")).collect::<Vec<_>>().join(",\n    ");
         let source = format!(
-            "constant uint SINF_HARD_COUNT = {n}u;\nconstant uint2 SINF_HARD[{n}] = {{\n    {table}\n}};\n\n\
-inline float sinf_hard(float x) {{\n    uint ax = as_type<uint>(x) & 0x7fffffffu;\n    uint lo = 0, hi = SINF_HARD_COUNT;\n    \
-while (lo < hi) {{\n        uint mid = (lo + hi) / 2;\n        if (SINF_HARD[mid].x < ax) lo = mid + 1; else hi = mid;\n    }}\n    \
-if (lo == SINF_HARD_COUNT || SINF_HARD[lo].x != ax) return NAN;\n    \
-return as_type<float>(SINF_HARD[lo].y ^ (as_type<uint>(x) & 0x80000000u));\n}}\n",
+            "constant uint {upper}_HARD_COUNT = {n}u;\nconstant uint2 {upper}_HARD[{n}] = {{\n    {table}\n}};\n\n\
+inline float {name}_hard(float x) {{\n    uint key = {key};\n    uint lo = 0, hi = {upper}_HARD_COUNT;\n    \
+while (lo < hi) {{\n        uint mid = (lo + hi) / 2;\n        if ({upper}_HARD[mid].x < key) lo = mid + 1; else hi = mid;\n    }}\n    \
+if (lo == {upper}_HARD_COUNT || {upper}_HARD[lo].x != key) return NAN;\n    \
+return as_type<float>({upper}_HARD[lo].y{sign});\n}}\n",
             n = keys.len()
         );
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/../metal/msl/sinf_hard.metal"), source).unwrap();
-        println!("{} flagged inputs, {} table entries", report.flagged, keys.len());
+        std::fs::write(format!("{}/../metal/msl/{name}_hard.metal", env!("CARGO_MANIFEST_DIR")), source).unwrap();
+        println!("{name}: {} flagged inputs, {} table entries", report.flagged, keys.len());
+    }
+
+    #[test]
+    #[ignore]
+    fn generate_sinf_hard_table() {
+        let undecided = "cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? NAN : r.value;";
+        generate_hard_table("sinf", undecided, core_math_sinf_row, math::sinf, Symmetry::Odd);
+    }
+
+    #[test]
+    #[ignore]
+    fn generate_expf_hard_table() {
+        let undecided = "cr_result r = expf_df(x); return r.hard ? NAN : r.value;";
+        generate_hard_table("expf", undecided, core_math_expf_row, math::expf, Symmetry::None);
+    }
+
+    #[test]
+    #[ignore]
+    fn generate_cosf_hard_table() {
+        let undecided = "cr_result r = cosf_t256c(x); if (r.hard) r = cosf_df(x); return r.hard ? NAN : r.value;";
+        generate_hard_table("cosf", undecided, core_math_cosf_row, math::cosf, Symmetry::Even);
     }
 
     #[test]

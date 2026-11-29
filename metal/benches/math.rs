@@ -3,7 +3,7 @@ fn main() {
     use metal::unary::{Inputs, Unary};
 
     let chain = |body: &str| format!("float candidate(float x) {{ uint u = as_type<uint>(x); float f = x; ulong v = u; for (int k = 0; k < 64; k++) {{ {body} }} return as_type<float>(u ^ uint(v)) + f; }}");
-    let sinf = |body: &str| format!("{}\nfloat candidate(float x) {{ {body} }}", metal::msl::sinf_library());
+    let sinf = |body: &str| format!("{}\nfloat candidate(float x) {{ {body} }}", metal::msl::library());
     let candidates = [
         ("sinf_cr", sinf("return sinf_cr(x);"), 1.0),
         ("sinf_cw512 alone", sinf("return sinf_cw512(x).value;"), 1.0),

@@ -225,7 +225,7 @@ inline cr_result fx_round(fx r) {
     return {as_type<float>(bits | (r.neg ? 0x80000000u : 0u)), hard};
 }
 
-inline cr_result sinf_fixed(float x) {
+inline cr_result trig_fixed(float x, bool cosine) {
     uint u = as_type<uint>(x);
     uint e = (u >> 23) & 0xff;
     ulong m = (u & 0x7fffffu) | (1u << 23);
@@ -258,7 +258,17 @@ inline cr_result sinf_fixed(float x) {
     uint kc = (k + 64) & 255u;
     fx s0 = {FX_T256[k], k > 128};
     fx c0 = {FX_T256[kc], kc > 128};
-    fx r = fx_add(fx_add(s0, fx_mul(c0, sin_t)), fx_mul(fx{s0.m, !s0.neg}, cos_m));
-    r.neg = r.neg != ((u >> 31) != 0);
+    fx a0 = cosine ? c0 : s0;
+    fx b0 = cosine ? fx{s0.m, !s0.neg} : c0;
+    fx r = fx_add(fx_add(a0, fx_mul(b0, sin_t)), fx_mul(fx{a0.m, !a0.neg}, cos_m));
+    if (!cosine) r.neg = r.neg != ((u >> 31) != 0);
     return fx_round(r);
+}
+
+inline cr_result sinf_fixed(float x) {
+    return trig_fixed(x, false);
+}
+
+inline cr_result cosf_fixed(float x) {
+    return trig_fixed(x, true);
 }

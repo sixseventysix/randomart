@@ -450,12 +450,12 @@ constant uint2 SINF_HARD[1787] = {
 };
 
 inline float sinf_hard(float x) {
-    uint ax = as_type<uint>(x) & 0x7fffffffu;
+    uint key = as_type<uint>(x) & 0x7fffffffu;
     uint lo = 0, hi = SINF_HARD_COUNT;
     while (lo < hi) {
         uint mid = (lo + hi) / 2;
-        if (SINF_HARD[mid].x < ax) lo = mid + 1; else hi = mid;
+        if (SINF_HARD[mid].x < key) lo = mid + 1; else hi = mid;
     }
-    if (lo == SINF_HARD_COUNT || SINF_HARD[lo].x != ax) return NAN;
+    if (lo == SINF_HARD_COUNT || SINF_HARD[lo].x != key) return NAN;
     return as_type<float>(SINF_HARD[lo].y ^ (as_type<uint>(x) & 0x80000000u));
 }
