@@ -67,6 +67,14 @@ fn infinities_and_nans_match_cpu() {
 }
 
 #[test]
+#[ignore = "the GPU flushes subnormals to zero; the CPU keeps them"]
+fn subnormals_match_cpu() {
+    use Op::*;
+    let subnormal = vec![Mult, Const(1e38), Mult, Const(1e-20), Mult, Const(1e-19), Mult, X, Y];
+    assert_same(&[subnormal.clone(), subnormal.clone(), subnormal], "subnormal");
+}
+
+#[test]
 fn empty_image_is_empty() {
     let channels = without_transcendentals("empty", 6);
     assert!(metal::render(&channels, 0, 10).unwrap().data.is_empty());
