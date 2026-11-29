@@ -54,6 +54,19 @@ fn fully_precomputed_channels_match_cpu() {
 }
 
 #[test]
+fn infinities_and_nans_match_cpu() {
+    use Op::*;
+    let xy = [Mult, X, Y];
+    let mut huge = vec![Div, Const(1e30)];
+    huge.extend(xy);
+    let mut overflow = vec![Mult, Const(3e38), Mult, Const(3e38)];
+    overflow.extend(xy);
+    let mut nan = vec![Mult, Const(0.0), Mult, Const(f32::INFINITY)];
+    nan.extend(xy);
+    assert_same(&[huge, overflow, nan], "inf/nan");
+}
+
+#[test]
 fn empty_image_is_empty() {
     let channels = without_transcendentals("empty", 6);
     assert!(metal::render(&channels, 0, 10).unwrap().data.is_empty());

@@ -1,6 +1,6 @@
 use crate::codegen::Kernel;
 use anyhow::{Context, Result, anyhow};
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
@@ -20,6 +20,10 @@ fn upload(device: &ProtocolObject<dyn MTLDevice>, data: &[f32]) -> Result<Buffer
 }
 
 pub(crate) fn run(kernel: &Kernel, width: u32, height: u32) -> Result<Vec<f32>> {
+    autoreleasepool(|_| dispatch(kernel, width, height))
+}
+
+fn dispatch(kernel: &Kernel, width: u32, height: u32) -> Result<Vec<f32>> {
     let device = MTLCreateSystemDefaultDevice().context("no Metal device available")?;
     let queue = device.newCommandQueue().context("failed to create Metal command queue")?;
 
