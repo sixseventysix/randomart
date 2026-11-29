@@ -166,49 +166,6 @@ mod gpu {
         assert!(gpu_report("float candidate(float x) { return precise::cos(x); }", core_math_cosf_row).count > 0);
     }
 
-    #[test]
-    #[ignore]
-    fn explore_sinf_candidates() {
-        let library = metal::msl::sinf_library();
-        for (name, body) in [
-            ("df raw", "return sinf_df(x).value;"),
-            ("df flagged", "cr_result r = sinf_df(x); return r.hard ? NAN : r.value;"),
-            ("t256 raw", "return sinf_t256(x).value;"),
-            ("t256 flagged", "cr_result r = sinf_t256(x); return r.hard ? NAN : r.value;"),
-            ("t256 then df", "cr_result r = sinf_t256(x); if (r.hard) r = sinf_df(x); return r.hard ? NAN : r.value;"),
-            ("t256b raw", "return sinf_t256b(x).value;"),
-            ("t256b flagged", "cr_result r = sinf_t256b(x); return r.hard ? NAN : r.value;"),
-            ("t256c raw", "return sinf_t256c(x).value;"),
-            ("t256c flagged", "cr_result r = sinf_t256c(x); return r.hard ? NAN : r.value;"),
-            ("t256c then df", "cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? NAN : r.value;"),
-            ("t256b then df", "cr_result r = sinf_t256b(x); if (r.hard) r = sinf_df(x); return r.hard ? NAN : r.value;"),
-        ] {
-            println!("{name}:");
-            gpu_report(&format!("{library}\nfloat candidate(float x) {{ {body} }}"), core_math_sinf_row);
-        }
-    }
-
-    const SINF_CHAIN: &str = "cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? sinf_hard(x) : r.value;";
-
-    #[test]
-    #[ignore]
-    fn explore_sin_lean() {
-        let library = metal::msl::sinf_library();
-        for err in ["0x1p-37f", "0x1p-38f", "0x1p-39f"] {
-            for (hot, hot_bits) in [(8, "0x82000000u"), (16, "0x83000000u")] {
-                for variant in ["lean512", "lean1024", "cw512", "cw1024"] {
-                    let body = format!(
-                        "uint ax = as_type<uint>(x) << 1; \
-                         if (ax >= 0x73000000u && ax < {hot_bits}) {{ cr_result r = sinf_{variant}(x); return r.hard ? NAN : r.value; }} \
-                         {SINF_CHAIN}"
-                    );
-                    println!("{variant}, |x| < {hot}, err {err}:");
-                    gpu_report(&format!("#define LEAN_ERR {err}\n{library}\nfloat candidate(float x) {{ {body} }}"), core_math_sinf_row);
-                }
-            }
-        }
-    }
-
     fn assert_correctly_rounded(body: &str) {
         let report = gpu_report(&format!("{}\nfloat candidate(float x) {{ {body} }}", metal::msl::sinf_library()), core_math_sinf_row);
         assert_eq!((report.count, report.flagged), (0, 0));
@@ -216,24 +173,8 @@ mod gpu {
 
     #[test]
     #[ignore]
-    fn metal_sinf_with_hard_table_is_correctly_rounded() {
-        assert_correctly_rounded("cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? sinf_hard(x) : r.value;");
-    }
-
-    #[test]
-    #[ignore]
-    fn metal_sinf_with_cw512_is_correctly_rounded() {
-        assert_correctly_rounded(&format!(
-            "uint ax = as_type<uint>(x) << 1; \
-             if (ax >= 0x73000000u && ax < 0x82000000u) {{ cr_result r = sinf_cw512(x); if (!r.hard) return r.value; }} \
-             {SINF_CHAIN}"
-        ));
-    }
-
-    #[test]
-    #[ignore]
-    fn metal_sinf_with_fixed_point_is_correctly_rounded() {
-        assert_correctly_rounded("cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); if (r.hard) r = sinf_fixed(x); return r.hard ? NAN : r.value;");
+    fn metal_sinf_cr_is_correctly_rounded() {
+        assert_correctly_rounded("return sinf_cr(x);");
     }
 
     #[test]

@@ -1,10 +1,3 @@
-#ifndef SINF_DF_ERR
-#define SINF_DF_ERR 0x1p-44f
-#endif
-#ifndef SINF_T256_ERR
-#define SINF_T256_ERR 0x1p-38f
-#endif
-
 constant float C16PI[4] = {as_type<float>(0x40a2f983u), as_type<float>(0x345c9c88u), as_type<float>(0x27294fe1u), as_type<float>(0x1a6afa3fu)};
 constant float2 A[4] = {float2(as_type<float>(0x3e490fdbu), as_type<float>(0xb1bbbd2fu)), float2(as_type<float>(0xbaa55de7u), as_type<float>(0xadc4ad47u)), float2(as_type<float>(0x362335e3u), as_type<float>(0xa935ce7du)), float2(as_type<float>(0xb1195ee3u), as_type<float>(0xa303a7fbu))};
 constant float2 B[4] = {float2(as_type<float>(0x3c9de9e6u), as_type<float>(0x301be45eu)), float2(as_type<float>(0xb881e0f8u), as_type<float>(0xac01b083u)), float2(as_type<float>(0x33aae9e3u), as_type<float>(0x277c9ac2u)), float2(as_type<float>(0xae70ea00u), as_type<float>(0x21d7e4bfu))};
@@ -159,47 +152,11 @@ inline cr_result sinf_df(float x) {
         if (ax >= 0xff000000u) return {(ax << 8) != 0 ? x + x : NAN, false};
         reduced r = reduce_big(as_type<uint>(x));
         df v = trig_kernel_df(r.z, r.k);
-        return decide(v, fabs(v.hi) * SINF_DF_ERR);
+        return decide(v, fabs(v.hi) * 0x1p-44f);
     }
     reduced r = reduce_cw(x, C16PI);
     df v = trig_kernel_df(r.z, r.k);
-    return decide(v, fabs(v.hi) * SINF_DF_ERR);
-}
-
-inline cr_result sinf_t256(float x) {
-    uint ax = as_type<uint>(x) << 1;
-    if (ax >= 0x96000000u || ax < 0x73000000u) return sinf_df(x);
-    reduced r = reduce_cw(x, C128PI);
-    float zf = r.z.hi;
-    float z2 = zf * zf;
-    df s0 = df_make(T256[r.k & 255]);
-    df c0 = df_make(T256[(r.k + 64) & 255]);
-    df sinp = df_add_f(df_mul(df_make(SA[0]), r.z), zf * z2 * fma(z2, SA[2].x, SA[1].x));
-    df cosm = df_add_f(df_mul(df_make(SB[0]), df_mul(r.z, r.z)), z2 * z2 * fma(z2, SB[2].x, SB[1].x));
-    df v = df_add(s0, df_add(df_mul(c0, sinp), df_neg(df_mul(s0, cosm))));
-    return decide(v, fabs(v.hi) * SINF_T256_ERR);
-}
-
-inline cr_result sinf_t256b(float x) {
-    uint ax = as_type<uint>(x) << 1;
-    if (ax >= 0x8b000000u || ax < 0x73000000u) return sinf_df(x);
-    df p1 = two_prod(x, C128PI[0]);
-    float k = rint(p1.hi);
-    df z = two_sum(p1.hi - k, p1.lo);
-    df p2 = two_prod(x, C128PI[1]);
-    z = df_add_f(z, p2.hi);
-    z = fast_two_sum(z.hi, z.lo + (p2.lo + x * C128PI[2]));
-    int ik = int(k);
-    float zf = z.hi;
-    float z2 = zf * zf;
-    df s0 = df_make(T256[ik & 255]);
-    df c0 = df_make(T256[(ik + 64) & 255]);
-    df sinp = df_add_f(df_mul(df_make(SA[0]), z), zf * z2 * fma(z2, SA[2].x, SA[1].x));
-    df zz = two_prod(zf, zf);
-    zz.lo = fma(2.0f * zf, z.lo, zz.lo);
-    df cosm = df_add_f(df_mul(df_make(SB[0]), zz), z2 * z2 * fma(z2, SB[2].x, SB[1].x));
-    df v = df_add_fast(s0, df_add_fast(df_mul(c0, sinp), df_neg(df_mul(s0, cosm))));
-    return decide(v, fabs(v.hi) * SINF_T256_ERR);
+    return decide(v, fabs(v.hi) * 0x1p-44f);
 }
 
 inline cr_result sinf_t256c(float x) {
@@ -223,69 +180,25 @@ inline cr_result sinf_t256c(float x) {
     return decide(v, (fabs(v.hi) + fabs(s0.hi)) * 0x1p-37f);
 }
 
-#ifndef LEAN_ERR
-#define LEAN_ERR 0x1p-37f
-#endif
-
-inline cr_result sin_lean(float x, constant float* c, constant float2* table, int n, constant float2* sa, constant float2* sb) {
-    df p1 = two_prod(x, c[0]);
-    float k = rint(p1.hi);
-    df z = two_sum(p1.hi - k, p1.lo);
-    df p2 = two_prod(x, c[1]);
-    z = df_add_f(z, p2.hi);
-    z = fast_two_sum(z.hi, z.lo + (p2.lo + x * c[2]));
-    int ik = int(k);
-    float zf = z.hi;
-    float z2 = zf * zf;
-    df s0 = df_make(table[ik & (n - 1)]);
-    df c0 = df_make(table[(ik + n / 4) & (n - 1)]);
-    df sinp = two_prod(sa[0].x, zf);
-    sinp = fast_two_sum(sinp.hi, fma(sa[0].x, z.lo, fma(sa[0].y, zf, sinp.lo)) + zf * z2 * fma(z2, sa[2].x, sa[1].x));
-    float cosm = z2 * fma(z2, sb[1].x, sb[0].x);
-    df v = df_add_f(df_add_fast(s0, df_mul(c0, sinp)), -s0.hi * cosm);
-    return decide(v, (fabs(v.hi) + fabs(s0.hi)) * LEAN_ERR);
-}
-
-inline cr_result sinf_lean256(float x) {
-    return sin_lean(x, C128PI, T256, 256, SA, SB);
-}
-
-inline cr_result sinf_lean512(float x) {
-    return sin_lean(x, C256PI, T512, 512, SA512, SB512);
-}
-
-inline cr_result sinf_lean1024(float x) {
-    return sin_lean(x, C512PI, T1024, 1024, SA1024, SB1024);
-}
-
 constant float CW512[4] = {as_type<float>(0x42a2f983u), as_type<float>(0x3c490800u), as_type<float>(0x35fb5444u), as_type<float>(0x28b4611au)};
-constant float CW1024[4] = {as_type<float>(0x4322f983u), as_type<float>(0x3bc90800u), as_type<float>(0x357b5444u), as_type<float>(0x2834611au)};
 
-inline cr_result sin_lean_cw(float x, constant float* cw, constant float2* table, int n) {
-    float k = rint(x * cw[0]);
-    float r1 = fma(-k, cw[1], x);
-    float ph = k * cw[2];
-    float pl = fma(k, cw[2], -ph);
+inline cr_result sinf_cw512(float x) {
+    float k = rint(x * CW512[0]);
+    float r1 = fma(-k, CW512[1], x);
+    float ph = k * CW512[2];
+    float pl = fma(k, CW512[2], -ph);
     df t = two_sum(r1, -ph);
-    float tl = t.lo - (pl + k * cw[3]);
+    float tl = t.lo - (pl + k * CW512[3]);
     float th = t.hi;
     int ik = int(k);
     float t2 = th * th;
-    df s0 = df_make(table[ik & (n - 1)]);
-    df c0 = df_make(table[(ik + n / 4) & (n - 1)]);
+    df s0 = df_make(T512[ik & 511]);
+    df c0 = df_make(T512[(ik + 128) & 511]);
     float sin_lo = fma(th * t2, fma(t2, 0x1.111112p-7f, -0x1.555556p-3f), tl);
     float cosm = t2 * fma(t2, -0x1.555556p-5f, 0.5f);
     df d = two_prod(c0.hi, th);
     d.lo = fma(c0.hi, sin_lo, fma(c0.lo, th, d.lo)) - s0.hi * cosm;
     df v = two_sum(s0.hi, d.hi);
     v = fast_two_sum(v.hi, v.lo + (s0.lo + d.lo));
-    return decide(v, (fabs(v.hi) + fabs(s0.hi)) * LEAN_ERR);
-}
-
-inline cr_result sinf_cw512(float x) {
-    return sin_lean_cw(x, CW512, T512, 512);
-}
-
-inline cr_result sinf_cw1024(float x) {
-    return sin_lean_cw(x, CW1024, T1024, 1024);
+    return decide(v, (fabs(v.hi) + fabs(s0.hi)) * 0x1p-39f);
 }

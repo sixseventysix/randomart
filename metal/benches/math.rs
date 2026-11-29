@@ -3,33 +3,10 @@ fn main() {
     use metal::unary::{Inputs, Unary};
 
     let chain = |body: &str| format!("float candidate(float x) {{ uint u = as_type<uint>(x); float f = x; ulong v = u; for (int k = 0; k < 64; k++) {{ {body} }} return as_type<float>(u ^ uint(v)) + f; }}");
-    let sinf = |body: &str| {
-        format!("#define LEAN_ERR 0x1p-39f\n{}{}\nfloat candidate(float x) {{ {body} }}", metal::msl::sinf_library(), metal::msl::SOFT64)
-    };
-    let lean = |n: u32, hot_bits: &str| {
-        format!(
-            "uint ax = as_type<uint>(x) << 1; \
-             if (ax >= 0x73000000u && ax < {hot_bits}) {{ cr_result r = sinf_lean{n}(x); if (!r.hard) return r.value; }} \
-             cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? sinf_hard(x) : r.value;"
-        )
-    };
-    let table_chain = "cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.hard ? sinf_hard(x) : r.value;";
-    let fixed_chain = "cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); if (r.hard) r = sinf_fixed(x); return r.value;";
+    let sinf = |body: &str| format!("{}\nfloat candidate(float x) {{ {body} }}", metal::msl::sinf_library());
     let candidates = [
-        ("sinf soft64", sinf("return sinf_soft64(x);"), 1.0),
-        ("sinf df", sinf("return sinf_df(x).value;"), 1.0),
-        ("sinf t256 + df", sinf("cr_result r = sinf_t256(x); if (r.hard) r = sinf_df(x); return r.value;"), 1.0),
-        ("sinf t256b + df", sinf("cr_result r = sinf_t256b(x); if (r.hard) r = sinf_df(x); return r.value;"), 1.0),
-        ("sinf t256c + df", sinf("cr_result r = sinf_t256c(x); if (r.hard) r = sinf_df(x); return r.value;"), 1.0),
-        ("sinf cr, table", sinf(table_chain), 1.0),
-        ("sinf cr, fixed", sinf(fixed_chain), 1.0),
-        ("sinf fixed alone", sinf("return sinf_fixed(x).value;"), 1.0),
-        ("lean256 alone", sinf("return sinf_lean256(x).value;"), 1.0),
-        ("lean512 alone", sinf("return sinf_lean512(x).value;"), 1.0),
-        ("lean1024 alone", sinf("return sinf_lean1024(x).value;"), 1.0),
-        ("cr, lean512 <8", sinf(&lean(512, "0x82000000u")), 1.0),
-        ("cr, lean1024 <8", sinf(&lean(1024, "0x82000000u")), 1.0),
-        ("cr, lean1024 <16", sinf(&lean(1024, "0x83000000u")), 1.0),
+        ("sinf_cr", sinf("return sinf_cr(x);"), 1.0),
+        ("sinf_cw512 alone", sinf("return sinf_cw512(x).value;"), 1.0),
         ("identity", "float candidate(float x) { return x; }".to_string(), 1.0),
         ("precise::sin", "float candidate(float x) { return precise::sin(x); }".into(), 1.0),
         ("precise::cos", "float candidate(float x) { return precise::cos(x); }".into(), 1.0),
@@ -68,10 +45,9 @@ fn main() {
     println!("\non the {} hard inputs only:", hard.len());
     for (name, body) in [
         ("identity", "return x;"),
-        ("sinf cr, table", table_chain),
-        ("sinf cr, fixed", fixed_chain),
+        ("sinf_cr", "return sinf_cr(x);"),
         ("table lookup only", "return sinf_hard(x);"),
-        ("fixed only", "return sinf_fixed(x).value;"),
+        ("fixed point only", "return sinf_fixed(x).value;"),
     ] {
         let unary = Unary::new(&sinf(body)).unwrap();
         let mut values = inputs.clone();
