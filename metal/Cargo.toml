@@ -1,0 +1,21 @@
+[package]
+name = "metal"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+randomart.workspace = true
+cpu.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.4"
+objc2-foundation = { version = "0.3.2", features = ["NSString", "NSError", "NSObject"] }
+objc2-metal = { version = "0.3.2", features = ["MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes"] }
+
+[dev-dependencies]
+divan.workspace = true
+
+[[bench]]
+name = "render"
+harness = false

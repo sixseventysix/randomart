@@ -2,6 +2,7 @@
 members = [
     "librandomart",
     "cpu",
+    "metal",
     "math",
     "math-conformance",
 ]
