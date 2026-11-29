@@ -15,6 +15,7 @@ edition = "2024"
 [workspace.dependencies]
 randomart = { path = "librandomart" }
 cpu = { path = "cpu" }
+metal = { path = "metal" }
 anyhow = "1.0.104"
 divan = "0.1.21"
 xxhash-rust = { version = "0.8.18", features = ["xxh3"] }

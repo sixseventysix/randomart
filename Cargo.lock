@@ -207,6 +207,7 @@ dependencies = [
  "cpu",
  "divan",
  "math",
+ "metal",
  "randomart",
  "rayon",
 ]

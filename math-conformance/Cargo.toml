@@ -9,6 +9,9 @@ randomart.workspace = true
 math = { path = "../math" }
 rayon = "1.12.0"
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+metal.workspace = true
+
 [build-dependencies]
 cc = "1.4.7"
 
